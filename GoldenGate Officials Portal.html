@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoldenGate Control Room</title><style>body{font:15px system-ui;margin:0;background:#0f172a;color:#e2e8f0;padding:16px}h1{color:#fbbf24}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{padding:8px;border-bottom:1px solid #334155;text-align:left}button{padding:8px 12px;margin:3px;border:0;border-radius:6px;background:#fbbf24;cursor:pointer}#log{background:#1e293b;padding:10px;border-radius:8px}</style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script></head><body>
+<h1>GoldenGate Control Room</h1><p>Demo with simulated data. No real login or signal control.</p>
+<select id="role"><option>Traffic police</option><option>Government official (view only)</option></select> <button onclick="add()">New emergency</button>
+<h3>Live map (simulated positions)</h3><div id="map" style="height:420px;border-radius:8px"></div><p>🚑 ambulance · 🏥 hospital · 🚦 signal · 📍 start · Red solid line: critical route · Purple dashed line: urgent route</p><h3>Active ambulances</h3><table id="t"></table><h3>Junction override</h3><div id="o"><button onclick="ov('Hold all red')">Hold all red</button><button onclick="ov('Normal cycle')">Return to normal</button></div><p>Junction J1: <b id="j">Normal cycle</b></p><h3>Event log</h3><div id="log"></div>
+<script>
+const J=[12.873,80.222],M=L.map('map').setView(J,16),$=i=>document.getElementById(i);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors'}).addTo(M);
+const icon=e=>L.divIcon({html:'<div style="font-size:30px;line-height:34px;text-align:center">'+e+'</div>',className:'',iconSize:[34,34],iconAnchor:[17,17]});
+const mark=(p,e,t,dir)=>L.marker(p,{icon:icon(e)}).addTo(M).bindTooltip(t,{permanent:true,direction:dir,offset:[0,dir=='top'?-14:14]});
+const R={Critical:{from:'East road',h:'Hospital B',c:'#dc2626',s:[J[0],80.2275],e:[J[0],80.2175]},Urgent:{from:'North road',h:'Hospital A',c:'#7c3aed',s:[12.8784,J[1]],e:[12.8685,J[1]]}};
+for(const k in R){const r=R[k];r.in=[r.s,J];r.out=[J,r.e];r.line=L.polyline([r.s,J,r.e],{color:r.c,weight:6,opacity:.7,dashArray:k=='Urgent'?'12 8':null}).addTo(M).bindTooltip(k+' route: '+r.from+' → '+r.h,{sticky:true});
+mark(r.s,'📍',r.from+' start','top');mark(r.e,'🏥',r.h+' (demo)','bottom');
+for(const [leg,a,b] of [['in',r.s,J],['out',J,r.e]])fetch('https://router.project-osrm.org/route/v1/driving/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson').then(x=>x.json()).then(x=>{r[leg]=x.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);r.line.setLatLngs(r.in.concat(r.out))}).catch(()=>{})}
+const sig=mark(J,'🚦','Signal J1: Normal cycle','top');
+function along(p,f){const s=p.slice(1).map((q,i)=>M.distance(p[i],q));let t=f*s.reduce((a,b)=>a+b,0);for(let i=0;i<s.length;i++){if(t<=s[i]){const k=s[i]?t/s[i]:0;return[p[i][0]+(p[i+1][0]-p[i][0])*k,p[i][1]+(p[i+1][1]-p[i][1])*k]}t-=s[i]}return p[p.length-1]}
+let A=[],n=0,m=null;const dots={},say=x=>$('log').insertAdjacentHTML('afterbegin','<div>'+new Date().toLocaleTimeString()+' · '+x+'</div>');
+function add(){n++;const p=n%2?'Urgent':'Critical',a={id:'AMB-'+n,p,h:R[p].h,d:600};A.push(a);say(a.id+' started, '+p+', to '+a.h)}
+function ov(x){m=x=='Normal cycle'?null:x;say('Police override: '+x)}
+$('role').onchange=e=>$('o').hidden=e.target.selectedIndex==1;
+function tick(){A.forEach(a=>{const was=a.d;a.d-=10;if(was>0&&a.d<=0)say(a.id+' passed J1');if(a.d<=-500)say(a.id+' reached '+a.h)});A=A.filter(a=>a.d>-500);A.sort((a,b)=>(a.p!='Critical')-(b.p!='Critical')||a.d-b.d);
+const f=A.find(a=>a.d>0&&a.d<=250),g=m||(f?'Green for '+f.id+' ('+R[f.p].from+')':'Normal cycle');$('j').textContent=g;sig.setTooltipContent('Signal J1: '+(g.startsWith('Green')?'🟢 ':g=='Hold all red'?'🔴 ':'🟡 ')+g);
+for(const id in dots)if(!A.some(a=>a.id==id)){dots[id].remove();delete dots[id]}
+A.forEach(a=>{const r=R[a.p],q=a.d>0?along(r.in,(600-a.d)/600):along(r.out,-a.d/500),t=a.id+' · '+a.p;if(!dots[a.id])dots[a.id]=mark(q,'🚑',t,'bottom');dots[a.id].setLatLng(q)});
+$('t').innerHTML='<tr><th>ID</th><th>Priority</th><th>Destination</th><th>To junction</th><th>Junction ETA</th></tr>'+A.map(a=>'<tr><td>'+a.id+'<td>'+a.p+'<td>'+a.h+'<td>'+(a.d>0?a.d+' m<td>'+a.d/10+' s':'passed<td>-')).join('')}
+add();add();setInterval(tick,1000);
+</script></body></html>
