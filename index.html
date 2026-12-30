@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GoldenGate: Ambulance Priority Concept</title><meta name="claude:search" content="An interactive 3D concept model of an ambulance signal priority system. Rotate the model, click labelled parts to see simulated readings, and start an ambulance simulation.">
+<style>body{margin:0;background:#0f172a;color:#e2e8f0;font:15px system-ui,sans-serif}header,section{padding:12px 18px}h1{margin:0;color:#fbbf24}main{display:flex;flex-wrap:wrap;gap:12px;padding:0 18px}#v{flex:2;min-width:300px;height:460px;position:relative;background:#1e293b;border-radius:10px;overflow:hidden;touch-action:none}#panel{flex:1;min-width:240px;background:#1e293b;border-radius:10px;padding:14px}.l{position:absolute;transform:translate(-50%,-100%);background:#fbbf24;color:#111;border:0;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:12px}button.a{background:#fbbf24;border:0;padding:9px 14px;border-radius:6px;margin:4px;cursor:pointer}td{padding:4px 8px}</style></head><body>
+<header><h1>GoldenGate</h1>Clearing the signal and warning the road. <b>Concept demo: all readings are simulated.</b></header>
+<main><div id="v"></div><div id="panel"><h3 id="n">Click a labelled part</h3><p id="d">Drag to rotate the model.</p><table id="r"></table></div></main>
+<section><h3>How it works</h3><ol id="h"><li>Crew presses the emergency button</li><li>GPS position and priority go by LoRa</li><li>Junction checks the device ID</li><li>Yellow, all red, then green for the ambulance</li><li>Phones ahead are alerted; signals return to normal</li></ol><button class="a" onclick="go()">Start ambulance simulation</button><span id="s">Signal: normal cycle</span></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V=document.getElementById('v'),S=new THREE.Scene(),C=new THREE.PerspectiveCamera(45,1,.1,100),R=new THREE.WebGLRenderer({antialias:true,alpha:true});V.appendChild(R.domElement);
+S.add(new THREE.AmbientLight(0xffffff,.6));const L=new THREE.DirectionalLight(0xffffff,.7);L.position.set(3,8,5);S.add(L);
+const G=new THREE.Group();S.add(G);
+function box(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);G.add(m);return m}
+box(8,.2,6,0x334155,0,0,0);box(8,.02,1.4,0x111827,0,.12,0);box(1.4,.02,6,0x111827,0,.13,0);
+function cyl(r,h,c,x,y,z,rx){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,20),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);if(rx)m.rotation.x=Math.PI/2;G.add(m);return m}
+for(const x of[-2.4,2.4])for(const z of[-2.2,2.6]){box(.7,.9,.6,x<0?0xf97316:0x8b5cf6,x*1.5,.55,z);cyl(.06,.4,0x78350f,x*.6,.3,z);cyl(.25,.35,0x22c55e,x*.6,.65,z)}
+for(let i=-7;i<8;i++){box(.25,.01,.05,0xffffff,i*.55,.15,0);box(.05,.01,.25,0xffffff,0,.16,i*.4)}
+const amb=new THREE.Group();G.add(amb);[[1.1,.5,.6,0xffffff,0,.5,0],[.35,.35,.6,0x93c5fd,.7,.42,0],[1.12,.1,.62,0x2563eb,0,.45,0],[.2,.12,.3,0xef4444,.2,.82,0]].forEach(a=>amb.add(box(...a)));for(const x of[-.35,.6])for(const z of[-.32,.32])amb.add(cyl(.14,.1,0x111111,x,.26,z,1));amb.position.x=-3.4;
+let near=900,on=false,t=0;const rnd=(a,b)=>(a+Math.random()*(b-a)).toFixed(1);
+const parts=[
+['ESP32 (ambulance)','Runs the ambulance unit.',-2.8,.35,1.8,.9,.2,.6,0x2563eb,()=>[['Status','Online'],['Priority',on?'CRITICAL':'Standby'],['Battery',rnd(91,93)+' %']]],
+['GPS module','Gives position and speed.',-1.5,.35,2.1,.6,.2,.6,0x16a34a,()=>[['Latitude',(13.0827+t/1e5).toFixed(5)],['Longitude','80.27070'],['Speed',on?rnd(9,11)+' m/s':'0 m/s']]],
+['LoRa radio','Sends data to the junction.',-2.8,.35,.9,.6,.2,.5,0x9333ea,()=>[['Signal (RSSI)','-'+rnd(65,80)+' dBm'],['Last packet',on?'just now':'idle']]],
+['Emergency button','Crew starts priority mode.',-1.5,.45,1.1,.4,.4,.4,0xdc2626,()=>[['State',on?'PRESSED':'Released']]],
+['Junction controller','Verifies the ID and switches lights.',2.4,.4,1.8,1,.3,.8,0x0891b2,()=>[['Distance',on?Math.round(near)+' m':'none'],['ETA',on?Math.round(near/10)+' s':'none'],['Device ID',on?'Verified':'Waiting']]],
+['Signal light','Red, yellow and green LEDs.',1,1.2,-1,.3,1,.3,0x64748b,()=>[['Ambulance side',phase()],['Other roads',phase()=='GREEN'?'RED':'Normal']]],
+['Buzzer','Audible warning at the junction.',2.6,.35,-1.6,.4,.3,.4,0x111111,()=>[['Sound',on&&near<300?'ON':'Off']]]];
+function phase(){return !on||near>300?'Normal cycle':near>250?'YELLOW':near>220?'ALL RED':'GREEN'}
+const lamp=box(.45,.45,.45,0xdc2626,1,1.95,-1);let sel=null;
+const tags=parts.map(p=>{const m=box(p[5],p[6],p[7],p[8],p[2],p[3],p[4]);const b=document.createElement('button');b.className='l';b.textContent=p[0];V.appendChild(b);b.onclick=()=>{sel=p;show()};return[m,b]});
+function show(){if(!sel)return;n.textContent=sel[0];d.textContent=sel[1];r.innerHTML=sel[9]().map(x=>'<tr><td>'+x[0]+'</td><td><b>'+x[1]+'</b></td></tr>').join('')}
+const h=document.getElementById('h'),n=document.getElementById('n'),d=document.getElementById('d'),r=document.getElementById('r'),s=document.getElementById('s');
+function go(){on=true;near=500;t=0}
+setInterval(()=>{if(on){near-=10;t++;s.textContent='Signal: '+phase()+' | ambulance '+Math.max(0,Math.round(near))+' m';if(near<=0){on=false;near=900;s.textContent='Passed. Signal: normal cycle'}}lamp.material.color.set(phase()=='GREEN'?0x22c55e:phase()=='YELLOW'?0xfacc15:0xdc2626);amb.position.x=on?Math.min(3.4,-3.4+(500-near)/500*6.8):-3.4;const k=!on?-1:near>450?0:near>400?1:near>300?2:near>220?3:4;[...h.children].forEach((e,i)=>e.style.color=i==k?'#fbbf24':'');show()},500);
+let a=.3,p=null;V.onpointerdown=e=>p=e.clientX;onpointerup=()=>p=null;V.onpointermove=e=>{if(p!==null){a+=(e.clientX-p)*.01;p=e.clientX}};
+function draw(){const w=V.clientWidth,h=V.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix();const k=Math.max(1,1.3/C.aspect);C.position.set(0,6.5*k,8.5*k);C.lookAt(0,0,0);G.rotation.y=a;G.updateMatrixWorld();tags.forEach(([m,b])=>{const v=m.getWorldPosition(new THREE.Vector3());v.y+=.4;v.project(C);b.style.left=(v.x+1)*w/2+'px';b.style.top=(1-v.y)*h/2+'px'});R.render(S,C);requestAnimationFrame(draw)}draw();
+</script></body></html>
